@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VoiceVibe Insight</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>VoiceVibe Insight</h1>
+            <p class="tagline">Speak. Listen. Grow.</p>
+        </header>
+
+        <div class="card">
+            <div class="mic-section">
+                <button id="startBtn" onclick="startListening()">
+                    🎙️ Start Speaking
+                </button>
+                <button id="stopBtn" onclick="stopListening()" disabled>
+                    ⏹️ Stop
+                </button>
+            </div>
+
+            <div class="transcript-box">
+                <h3>What you said:</h3>
+                <p id="transcript" class="transcript-text">Start speaking to see your words here...</p>
+            </div>
+
+            <div id="feedbackBox" class="feedback-box hidden">
+                <h3>Vibe Check:</h3>
+                <p id="feedbackText"></p>
+                <div class="scores">
+                    <span id="polarityScore"></span>
+                    <span id="subjectivityScore"></span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let recognition;
+        let finalTranscript = '';
+
+        function startListening() {
+            if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
+                alert('Speech recognition is not supported in this browser. Try Chrome.');
+                return;
+            }
+
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            recognition = new SpeechRecognition();
+            recognition.continuous = true;
+            recognition.interimResults = true;
+            recognition.lang = 'en-US';
+
+            recognition.onresult = (event) => {
+                let interimTranscript = '';
+                for (let i = event.resultIndex; i < event.results.length; i++) {
+                    if (event.results[i].isFinal) {
+                        finalTranscript += event.results[i][0].transcript;
+                    } else {
+                        interimTranscript += event.results[i][0].transcript;
+                    }
+                }
+                document.getElementById('transcript').textContent =
+                    finalTranscript + interimTranscript || 'Listening...';
+            };
+
+            recognition.start();
+            document.getElementById('startBtn').disabled = true;
+            document.getElementById('stopBtn').disabled = false;
+        }
+
+        function stopListening() {
+            if (recognition) recognition.stop();
+            document.getElementById('startBtn').disabled = false;
+            document.getElementById('stopBtn').disabled = true;
+
+            const text = finalTranscript.trim();
+            if (text) analyzeSentiment(text);
+            finalTranscript = '';
+        }
+
+        async function analyzeSentiment(text) {
+            const response = await fetch('/analyze', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ text })
+            });
+            const data = await response.json();
+
+            document.getElementById('feedbackText').textContent = data.feedback;
+            document.getElementById('polarityScore').textContent =
+                `Polarity: ${data.polarity}`;
+            document.getElementById('subjectivityScore').textContent =
+                `Subjectivity: ${data.subjectivity}`;
+
+            const feedbackBox = document.getElementById('feedbackBox');
+            feedbackBox.classList.remove('hidden', 'positive', 'neutral', 'hesitant');
+            feedbackBox.classList.add(data.sentiment);
+        }
+    </script>
+</body>
+</html>
